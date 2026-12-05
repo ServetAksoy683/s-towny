@@ -1,0 +1,27 @@
+name: S-Towny
+version: 2.0.0
+main: com.stowny.STowny
+api-version: '1.21'
+author: Hadi
+description: Kasaba / Krallik / Kraliyet, savas, seviye, meslek, magaza plugini
+softdepend: [Vault, Essentials, squaremap, PlaceholderAPI, floodgate]
+
+commands:
+  stowny:
+    description: S-Towny ana komutu
+    usage: /st <alt-komut>
+    aliases: [st]
+  bolge:
+    description: Bolge secim menusu (her dunyada calisir)
+    usage: /bolge
+    aliases: [bolgesec]
+  sell:
+    description: Esya sat (W Coin)
+    usage: /sell <hand|inventory>
+    aliases: [wsell]
+
+permissions:
+  stowny.use:
+    default: true
+  stowny.admin:
+    default: op
