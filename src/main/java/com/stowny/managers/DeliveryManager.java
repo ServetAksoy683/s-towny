@@ -107,6 +107,7 @@ public class DeliveryManager implements Listener {
         CreatureSpawner cs = (CreatureSpawner) meta.getBlockState();
         cs.setSpawnedType(t);
         meta.setBlockState(cs);
+        TimedSpawnerManager.stampType(meta, t);
         meta.displayName(Msg.mm("<!italic><#ffc857>" + pretty(t) + " Spawner"));
         it.setItemMeta(meta);
         return it;

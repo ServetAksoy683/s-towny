@@ -49,6 +49,7 @@ public class TimedSpawnerManager implements Listener {
     private final STowny plugin;
     private final File file;
     private final NamespacedKey key;
+    private static final NamespacedKey TYPE_KEY = NamespacedKey.fromString("stowny:spawner_type");
     private final Map<String, Entry> map = new HashMap<>();
     private final Set<String> warned = new HashSet<>();
     private final Set<String> expiring = new HashSet<>();
@@ -85,8 +86,14 @@ public class TimedSpawnerManager implements Listener {
         lore.add(Msg.mm("<!italic><yellow>süre bitince kaybolur."));
         meta.lore(lore);
         meta.getPersistentDataContainer().set(key, PersistentDataType.INTEGER, minutes);
+        meta.getPersistentDataContainer().set(TYPE_KEY, PersistentDataType.STRING, t.name());
         it.setItemMeta(meta);
         return it;
+    }
+
+    /** Normal (suresiz) spawner esyasina da tur etiketi koyar; yerlestirilince tur acikca ayarlanir. */
+    public static void stampType(ItemMeta meta, EntityType t) {
+        meta.getPersistentDataContainer().set(TYPE_KEY, PersistentDataType.STRING, t.name());
     }
 
     public static String fmt(long minutes) {
@@ -106,9 +113,26 @@ public class TimedSpawnerManager implements Listener {
     public void onPlace(BlockPlaceEvent e) {
         ItemStack it = e.getItemInHand();
         if (it == null || it.getType() != Material.SPAWNER || !it.hasItemMeta()) return;
-        Integer minutes = it.getItemMeta().getPersistentDataContainer().get(key, PersistentDataType.INTEGER);
-        if (minutes == null || minutes <= 0) return;
+        var pdc = it.getItemMeta().getPersistentDataContainer();
         Block b = e.getBlockPlaced();
+
+        // Yaratik turunu yerlestirilen blokta acikca ayarla (esya verisi kaybolsa bile calissin)
+        String typeName = pdc.get(TYPE_KEY, PersistentDataType.STRING);
+        if (typeName != null) {
+            try {
+                EntityType t = EntityType.valueOf(typeName);
+                Bukkit.getScheduler().runTask(plugin, () -> {
+                    if (b.getType() != Material.SPAWNER) return;
+                    if (b.getState() instanceof CreatureSpawner cs) {
+                        cs.setSpawnedType(t);
+                        cs.update(true, false);
+                    }
+                });
+            } catch (IllegalArgumentException ignored) { }
+        }
+
+        Integer minutes = pdc.get(key, PersistentDataType.INTEGER);
+        if (minutes == null || minutes <= 0) return;
         long expires = System.currentTimeMillis() + minutes * 60_000L;
         String id = k(b.getWorld().getName(), b.getX(), b.getY(), b.getZ());
         map.put(id, new Entry(b.getWorld().getName(), b.getX(), b.getY(), b.getZ(), expires, e.getPlayer().getUniqueId()));
