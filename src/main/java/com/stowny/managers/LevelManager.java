@@ -102,7 +102,20 @@ public class LevelManager {
         Reward r = rewards.get(level);
         if (r == null || d.level < level || d.claimedRewards.contains(level)) return false;
         d.claimedRewards.add(level);
-        if (r.money > 0) plugin.economy().deposit(p, r.money);
+        String paid = "";
+        if (r.money > 0) {
+            String cur = plugin.getConfig().getString("levels.reward-currency", "towny").toLowerCase();
+            boolean wc = (cur.equals("wcoin") || cur.equals("both")) && plugin.economy().wcoinAvailable();
+            boolean tw = cur.equals("towny") || cur.equals("both") || !wc;
+            if (tw) {
+                plugin.economy().deposit(p, r.money);
+                paid += " <gray>+<gold>" + plugin.economy().format(r.money);
+            }
+            if (wc) {
+                plugin.economy().wcoinDeposit(p, r.money);
+                paid += " <gray>+<aqua>" + plugin.economy().formatWcoin(r.money);
+            }
+        }
         for (String b : r.items) {
             try { Items.give(p, Items.decode(b)); } catch (Exception ignored) { }
         }
@@ -110,7 +123,7 @@ public class LevelManager {
             Bukkit.dispatchCommand(Bukkit.getConsoleSender(), c.replace("%player%", p.getName()));
         }
         plugin.players().markDirty();
-        p.sendMessage(Msg.mm("<green>✔ Seviye <white>" + level + "<green> ödülü alındı!"));
+        p.sendMessage(Msg.mm("<green>✔ Seviye <white>" + level + "<green> ödülü alındı!" + paid));
         p.playSound(p.getLocation(), Sound.ENTITY_EXPERIENCE_ORB_PICKUP, 1f, 1f);
         return true;
     }

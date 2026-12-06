@@ -10,6 +10,7 @@ import com.stowny.model.War;
 import com.stowny.util.Items;
 import com.stowny.util.Msg;
 import org.bukkit.Bukkit;
+import org.bukkit.Material;
 import org.bukkit.OfflinePlayer;
 import org.bukkit.block.Block;
 import org.bukkit.command.Command;
@@ -28,7 +29,7 @@ import java.util.Locale;
 public class ExtraCommands implements CommandExecutor, TabCompleter {
 
     public static final List<String> SUBS = List.of("war", "seviye", "gunluk", "gorev", "meslekler", "sell", "market",
-            "shop", "odul", "pay", "bakiye", "eco", "kasa", "wartest", "bolge");
+            "shop", "odul", "pay", "bakiye", "eco", "kasa", "wartest", "bolge", "teslim", "give", "teslimkomut", "spawner", "tspawner");
 
     private final STowny plugin;
 
@@ -74,6 +75,10 @@ public class ExtraCommands implements CommandExecutor, TabCompleter {
             case "kasa" -> kasa(sender, a);
             case "wartest" -> wartest(sender, a);
             case "bolge", "bolgesec", "region" -> region(sender, a);
+            case "teslim", "deliver", "give" -> deliver(sender, a, false);
+            case "teslimkomut" -> deliver(sender, a, true);
+            case "spawner" -> deliver(sender, a, false, true);
+            case "tspawner", "surespawner" -> timedSpawner(sender, a);
             default -> { return false; }
         }
         return true;
@@ -89,6 +94,83 @@ public class ExtraCommands implements CommandExecutor, TabCompleter {
             return;
         }
         player(s, p -> plugin.menus().openRegions(p));
+    }
+
+    /**
+     * Magaza teslimati (Towny dunyasina girince teslim):
+     *   /stowny teslim <oyuncu> <MATERIAL> [adet] [carpan]
+     *   /stowny teslimkomut <oyuncu> <komut...>   (%player% = oyuncu adi)
+     */
+    private void deliver(CommandSender s, String[] a, boolean command) {
+        deliver(s, a, command, false);
+    }
+
+    private void deliver(CommandSender s, String[] a, boolean command, boolean spawnerMode) {
+        if (s instanceof Player && !s.hasPermission("stowny.admin")) { Msg.send(s, "<red>Yetkin yok."); return; }
+        if (a.length < 2) {
+            Msg.send(s, command
+                    ? "<yellow>Kullanım: <white>/stowny teslimkomut <oyuncu> <komut...>"
+                    : "<yellow>Kullanım: <white>/stowny give <oyuncu> <MATERIAL> [adet] [çarpan]");
+            return;
+        }
+        org.bukkit.OfflinePlayer target = Bukkit.getPlayerExact(a[0]);
+        if (target == null) {
+            target = Bukkit.getOfflinePlayer(a[0]);
+            if (!target.hasPlayedBefore()) { Msg.send(s, "<red>Oyuncu bulunamadı: <white>" + Msg.esc(a[0])); return; }
+        }
+        String entry;
+        if (command) {
+            entry = com.stowny.managers.DeliveryManager.commandEntry(String.join(" ", java.util.Arrays.copyOfRange(a, 1, a.length)));
+        } else {
+            boolean spawner = spawnerMode || a[1].toLowerCase(Locale.ROOT).endsWith("_spawner");
+            Material m = null;
+            org.bukkit.entity.EntityType et = null;
+            if (spawner) {
+                et = com.stowny.managers.DeliveryManager.parseEntity(a[1]);
+                if (et == null) { Msg.send(s, "<red>Geçersiz yaratık: <white>" + Msg.esc(a[1])); return; }
+            } else {
+                m = Material.matchMaterial(a[1]);
+                if (m == null || !m.isItem()) { Msg.send(s, "<red>Geçersiz eşya: <white>" + Msg.esc(a[1])); return; }
+            }
+            long amount = 1, mult = 1;
+            try {
+                if (a.length >= 3) amount = Long.parseLong(a[2]);
+                if (a.length >= 4) mult = Long.parseLong(a[3]);
+            } catch (NumberFormatException e) { Msg.send(s, "<red>Adet/çarpan sayı olmalı."); return; }
+            if (amount <= 0 || mult <= 0) { Msg.send(s, "<red>Adet/çarpan 0'dan büyük olmalı."); return; }
+            int total = com.stowny.managers.DeliveryManager.clampTotal(amount * mult);
+            entry = spawner
+                    ? com.stowny.managers.DeliveryManager.spawnerEntry(et, total)
+                    : com.stowny.managers.DeliveryManager.itemEntry(m, total);
+        }
+        boolean now = plugin.deliveries().submit(target, entry);
+        Msg.send(s, now ? "<green>Teslim edildi." : "<yellow>Oyuncu Towny dünyasında değil, girince teslim edilecek.");
+    }
+
+    /** /stowny tspawner <oyuncu> <yaratik> <adet> [dakika_carpani]  -> sure = adet * carpan (varsayilan 5 dk). */
+    private void timedSpawner(CommandSender s, String[] a) {
+        if (s instanceof Player && !s.hasPermission("stowny.admin")) { Msg.send(s, "<red>Yetkin yok."); return; }
+        if (a.length < 3) {
+            Msg.send(s, "<yellow>Kullanım: <white>/stowny tspawner <oyuncu> <yaratık> <adet> [dk_çarpanı]");
+            return;
+        }
+        org.bukkit.OfflinePlayer target = Bukkit.getPlayerExact(a[0]);
+        if (target == null) {
+            target = Bukkit.getOfflinePlayer(a[0]);
+            if (!target.hasPlayedBefore()) { Msg.send(s, "<red>Oyuncu bulunamadı: <white>" + Msg.esc(a[0])); return; }
+        }
+        org.bukkit.entity.EntityType et = com.stowny.managers.DeliveryManager.parseEntity(a[1]);
+        if (et == null) { Msg.send(s, "<red>Geçersiz yaratık: <white>" + Msg.esc(a[1])); return; }
+        long units, per = plugin.getConfig().getLong("timed-spawner.minutes-per-unit", 5);
+        try {
+            units = Long.parseLong(a[2]);
+            if (a.length >= 4) per = Long.parseLong(a[3]);
+        } catch (NumberFormatException e) { Msg.send(s, "<red>Adet/çarpan sayı olmalı."); return; }
+        if (units <= 0 || per <= 0) { Msg.send(s, "<red>Adet/çarpan 0'dan büyük olmalı."); return; }
+        int minutes = (int) Math.min(plugin.timedSpawners().maxMinutes(), units * per);
+        boolean now = plugin.deliveries().submit(target, com.stowny.managers.DeliveryManager.timedEntry(et, minutes));
+        Msg.send(s, (now ? "<green>Teslim edildi" : "<yellow>Towny'ye girince teslim edilecek")
+                + "<gray> (" + com.stowny.managers.TimedSpawnerManager.fmt(minutes) + ").");
     }
 
     private interface PlayerAction { void run(Player p); }

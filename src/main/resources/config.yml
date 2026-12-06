@@ -101,6 +101,8 @@ inventory-separation:
 #  Seviye (1-200)
 # =========================================
 levels:
+  # Seviye odulundeki para nereye yatsin: towny ($ bakiyesi) | wcoin (W Coin / Vault) | both
+  reward-currency: towny
   xp-base: 60
   xp-linear: 12
   xp-quad: 0.22
@@ -577,3 +579,16 @@ alerts:
   near-radius-chunks: 2
   # Ayni oyuncu icin ayni kasabaya tekrar bildirim araligi (sn)
   cooldown-seconds: 60
+
+# =========================================
+#  Magaza teslimati (stowny teslim / teslimkomut)
+# =========================================
+delivery:
+  # Urunler bu dunyadayken teslim edilir (bos birakilirsa regions.world kullanilir)
+  world: "Towny"
+
+timed-spawner:
+  # /stowny tspawner <oyuncu> <yaratik> <adet> -> sure = adet * minutes-per-unit
+  minutes-per-unit: 5
+  # Tek spawner icin ust sinir (dakika). 10080 = 1 hafta
+  max-minutes: 10080

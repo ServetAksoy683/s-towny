@@ -40,6 +40,8 @@ public final class STowny extends JavaPlugin {
     private RegionManager regionManager;
     private CombatManager combatManager;
     private AlertManager alertManager;
+    private DeliveryManager deliveryManager;
+    private TimedSpawnerManager timedSpawnerManager;
     private ExtraCommands extraCommands;
 
     @Override
@@ -70,6 +72,8 @@ public final class STowny extends JavaPlugin {
         this.borderViewManager = new BorderViewManager(this);
         this.combatManager = new CombatManager(this);
         this.alertManager = new AlertManager(this);
+        this.timedSpawnerManager = new TimedSpawnerManager(this);
+        this.deliveryManager = new DeliveryManager(this);
         this.extraCommands = new ExtraCommands(this);
 
         var pm = getServer().getPluginManager();
@@ -79,6 +83,10 @@ public final class STowny extends JavaPlugin {
         pm.registerEvents(new DurabilityListener(this), this);
         pm.registerEvents(combatManager, this);
         pm.registerEvents(alertManager, this);
+        pm.registerEvents(deliveryManager, this);
+        deliveryManager.startTask();
+        pm.registerEvents(timedSpawnerManager, this);
+        timedSpawnerManager.startTask();
         pm.registerEvents(new GuiListener(), this);
         pm.registerEvents(professionManager, this);
         pm.registerEvents(warManager, this);
@@ -121,6 +129,7 @@ public final class STowny extends JavaPlugin {
         if (warManager != null) warManager.shutdown();
         if (mapManager != null) mapManager.shutdown();
         if (shopManager != null) shopManager.save();
+        if (timedSpawnerManager != null) timedSpawnerManager.save();
         if (playerData != null) playerData.save();
         if (dataManager != null) dataManager.save();
         getLogger().info("S-Towny devre disi birakildi.");
@@ -129,6 +138,8 @@ public final class STowny extends JavaPlugin {
     public TaxManager tax() { return taxManager; }
     public RegionManager regions() { return regionManager; }
     public CombatManager combat() { return combatManager; }
+    public DeliveryManager deliveries() { return deliveryManager; }
+    public TimedSpawnerManager timedSpawners() { return timedSpawnerManager; }
     public LangManager lang() { return langManager; }
     public SoundManager sounds() { return soundManager; }
     public PlayerDataManager players() { return playerData; }
