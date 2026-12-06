@@ -7,6 +7,7 @@ import com.stowny.gui.Menus;
 import com.stowny.hooks.PlaceholderApiHook;
 import com.stowny.listeners.DurabilityListener;
 import com.stowny.listeners.JoinListener;
+import com.stowny.listeners.MobSpawnListener;
 import com.stowny.listeners.ProtectionListener;
 import com.stowny.listeners.StatsListener;
 import com.stowny.managers.*;
@@ -81,6 +82,7 @@ public final class STowny extends JavaPlugin {
         pm.registerEvents(new JoinListener(this), this);
         pm.registerEvents(new StatsListener(this), this);
         pm.registerEvents(new DurabilityListener(this), this);
+        pm.registerEvents(new MobSpawnListener(this), this);
         pm.registerEvents(combatManager, this);
         pm.registerEvents(alertManager, this);
         pm.registerEvents(deliveryManager, this);

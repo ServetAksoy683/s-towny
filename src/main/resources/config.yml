@@ -592,3 +592,10 @@ timed-spawner:
   minutes-per-unit: 5
   # Tek spawner icin ust sinir (dakika). 10080 = 1 hafta
   max-minutes: 10080
+
+mobs:
+  # Bu dunyalarda DOGAL dusman dogmasi engellenir (spawn egg / spawner / komut ile cikarilanlara izin verilir).
+  # Dunya zorlugunu "peaceful" yapma: peaceful modda dusmanlar yumurtayla bile cikamaz.
+  block-natural-hostile: true
+  worlds: ["Towny"]
+  allowed-reasons: [SPAWNER_EGG, SPAWNER, COMMAND, CUSTOM, DISPENSE_EGG, BUILD_WITHER]
