@@ -1,7 +1,12 @@
 package com.stowny.listeners;
 
 import com.stowny.STowny;
+import org.bukkit.entity.Animals;
 import org.bukkit.entity.Enemy;
+import org.bukkit.entity.Player;
+import org.bukkit.event.entity.EntityBreedEvent;
+import org.bukkit.event.player.PlayerInteractEntityEvent;
+import org.bukkit.inventory.ItemStack;
 import org.bukkit.event.EventHandler;
 import org.bukkit.event.EventPriority;
 import org.bukkit.event.Listener;
@@ -34,8 +39,38 @@ public class MobSpawnListener implements Listener {
         return out;
     }
 
+    private boolean breedingBlocked(org.bukkit.World w) {
+        return plugin.getConfig().getBoolean("mobs.block-breeding", true)
+                && worlds().contains(w.getName().toLowerCase(Locale.ROOT));
+    }
+
+    /** Hayvan cogaltmayi engelle: yemle sevgi moduna sokma, cift yavru, tavuk yumurtasi, kaplumbaga yumurtasi. */
+    @EventHandler(priority = EventPriority.HIGH, ignoreCancelled = true)
+    public void onFeed(PlayerInteractEntityEvent e) {
+        if (!(e.getRightClicked() instanceof Animals a) || !breedingBlocked(a.getWorld())) return;
+        Player p = e.getPlayer();
+        if (p.hasPermission("stowny.admin")) return;
+        ItemStack it = p.getInventory().getItem(e.getHand());
+        if (it == null || it.getType().isAir()) return;
+        if (a.isAdult() && a.isBreedItem(it)) {
+            e.setCancelled(true);
+            com.stowny.util.Msg.send(p, "<red>Bu dünyada hayvan çiftleştirme kapalı.");
+        }
+    }
+
+    @EventHandler(priority = EventPriority.HIGH, ignoreCancelled = true)
+    public void onBreed(EntityBreedEvent e) {
+        if (breedingBlocked(e.getEntity().getWorld())) e.setCancelled(true);
+    }
+
     @EventHandler(priority = EventPriority.HIGH, ignoreCancelled = true)
     public void onSpawn(CreatureSpawnEvent e) {
+        SpawnReason sr = e.getSpawnReason();
+        if ((sr == SpawnReason.BREEDING || sr == SpawnReason.EGG || sr == SpawnReason.TURTLE_EGG)
+                && breedingBlocked(e.getLocation().getWorld())) {
+            e.setCancelled(true);
+            return;
+        }
         if (!plugin.getConfig().getBoolean("mobs.block-natural-hostile", true)) return;
         if (!(e.getEntity() instanceof Enemy)) return;
         if (!worlds().contains(e.getLocation().getWorld().getName().toLowerCase(Locale.ROOT))) return;
