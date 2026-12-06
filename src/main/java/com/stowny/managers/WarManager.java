@@ -56,8 +56,10 @@ public class WarManager implements Listener {
         final long start;
         final long total;
         final BossBar bar;
+        final ChunkPos chunk;
 
-        Capture(UUID player, String warId, long total, BossBar bar) {
+        Capture(UUID player, String warId, long total, BossBar bar, ChunkPos chunk) {
+            this.chunk = chunk;
             this.player = player;
             this.warId = warId;
             this.start = System.currentTimeMillis();
@@ -180,6 +182,12 @@ public class WarManager implements Listener {
         for (War w : new ArrayList<>(wars.values())) {
             if (!w.active && now >= w.startAt) activate(w);
         }
+        double durH = plugin.getConfig().getDouble("war.duration-hours", 24);
+        if (durH > 0) {
+            for (War w : new ArrayList<>(wars.values())) {
+                if (w.active && now >= w.startAt + (long) (durH * 3600_000L)) timeout(w);
+            }
+        }
         for (Iterator<Capture> it = captures.values().iterator(); it.hasNext(); ) {
             Capture c = it.next();
             War w = wars.get(c.warId);
@@ -193,6 +201,8 @@ public class WarManager implements Listener {
                 Town here = townAt(p.getLocation());
                 if (mine == null || here == null || !w.involves(mine.name) || !w.enemyOf(mine.name).equalsIgnoreCase(here.name)) {
                     fail = "Düşman arazisinden çıktın, fetih sıfırlandı!";
+                } else if (!chunkOf(p.getLocation()).equals(c.chunk)) {
+                    fail = "Fethettiğin chunk'tan çıktın, fetih sıfırlandı!";
                 }
             }
             if (fail != null) {
@@ -218,8 +228,8 @@ public class WarManager implements Listener {
                 p.hideBossBar(c.bar);
                 Town winner = plugin.data().getTownOfPlayer(p.getUniqueId());
                 if (winner != null) {
-                    endWar(w, winner, p);
-                    // iterator guvenligi: endWar captures'i degistirebilir
+                    captureChunk(w, winner, p, c.chunk);
+                    // iterator guvenligi: captureChunk/endWar captures'i degistirebilir
                     break;
                 }
             }
@@ -229,6 +239,90 @@ public class WarManager implements Listener {
     private Town townAt(Location l) {
         String owner = plugin.data().getClaimOwner(new ChunkPos(l.getWorld().getName(), l.getBlockX() >> 4, l.getBlockZ() >> 4));
         return owner == null ? null : plugin.data().getTown(owner);
+    }
+
+    private ChunkPos chunkOf(Location l) {
+        return new ChunkPos(l.getWorld().getName(), l.getBlockX() >> 4, l.getBlockZ() >> 4);
+    }
+
+    /** Kasabanin ana (spawn) chunk'i mi? */
+    private boolean isCoreChunk(Town t, ChunkPos c) {
+        if (t.spawn == null || t.spawn.getWorld() == null) return false;
+        return chunkOf(t.spawn).equals(c);
+    }
+
+    /** Spawn chunk'i, kasabanin baska chunk'i kaldigi surece fethedilemez. */
+    private boolean coreProtected(Town t, ChunkPos c) {
+        return plugin.getConfig().getBoolean("war.protect-core-chunk", true) && t.claims.size() > 1 && isCoreChunk(t, c);
+    }
+
+    /** Bayragin dikildigi TEK chunk fetheden kasabaya gecer. Kasabanin son chunk'i da gidince savas biter. */
+    private void captureChunk(War w, Town winner, Player capturer, ChunkPos cp) {
+        String ownerName = plugin.data().getClaimOwner(cp);
+        Town loser = ownerName == null ? null : plugin.data().getTown(ownerName);
+        if (loser == null || !w.enemyOf(winner.name).equalsIgnoreCase(loser.name)) return;
+        if (coreProtected(loser, cp)) {
+            Msg.send(capturer, "<red>Ana chunk (kasaba merkezi) en son fethedilir. Önce diğer chunk'ları al!");
+            return;
+        }
+        com.stowny.util.Tier oldTier = com.stowny.util.Tier.of(plugin, winner);
+        plugin.data().transferClaims(loser, winner, List.of(cp));
+        if (loser.spawn != null && loser.spawn.getWorld() != null && loser.claims.size() > 0
+                && !loser.claims.contains(chunkOf(loser.spawn))) {
+            loser.spawn = null;
+        }
+        plugin.map().refreshTown(winner);
+        plugin.map().refreshTown(loser);
+        plugin.data().save();
+
+        com.stowny.util.Tier newTier = com.stowny.util.Tier.of(plugin, winner);
+        if (newTier != oldTier) {
+            Bukkit.broadcast(Msg.mm("<gold><bold>★ <yellow>" + Msg.esc(winner.name)
+                    + " <gray>büyüdü ve artık bir <gold><bold>" + newTier.label + "<gray> oldu!"));
+        }
+        long cxp = plugin.getConfig().getLong("war.chunk-xp", 100);
+        if (cxp > 0) plugin.levels().addXp(capturer.getUniqueId(), cxp);
+
+        int left = loser.claims.size();
+        if (left <= 0) {
+            endWar(w, winner, capturer);
+            return;
+        }
+        for (Player p : Bukkit.getOnlinePlayers()) {
+            Town t = plugin.data().getTownOfPlayer(p.getUniqueId());
+            if (t == null) continue;
+            if (t.name.equalsIgnoreCase(winner.name)) {
+                p.sendMessage(Msg.mm("<green><bold>⚑ Chunk fethedildi! <gray>(" + Msg.esc(capturer.getName()) + ") "
+                        + "<yellow>" + Msg.esc(loser.name) + " <gray>kalan: <white>" + left + " chunk"));
+                p.playSound(p.getLocation(), Sound.UI_TOAST_CHALLENGE_COMPLETE, 0.8f, 1f);
+            } else if (t.name.equalsIgnoreCase(loser.name)) {
+                p.sendMessage(Msg.mm("<red><bold>⚑ Bir chunk'ın ele geçirildi! <gray>Kalan: <white>" + left + " chunk"));
+                p.playSound(p.getLocation(), Sound.ENTITY_WITHER_HURT, 0.6f, 1f);
+            }
+        }
+    }
+
+    /** Savas suresi doldu: arazi oldugu gibi kalir, kimse yikilmaz. */
+    private void timeout(War w) {
+        wars.remove(w.id);
+        captures.values().removeIf(c -> {
+            if (!c.warId.equals(w.id)) return false;
+            Player cp = Bukkit.getPlayer(c.player);
+            if (cp != null) cp.hideBossBar(c.bar);
+            return true;
+        });
+        restore(w);
+        long cd = (long) (plugin.getConfig().getDouble("war.cooldown-hours", 12) * 3600_000L);
+        cooldowns.put(w.attacker.toLowerCase(), System.currentTimeMillis() + cd);
+        cooldowns.put(w.defender.toLowerCase(), System.currentTimeMillis() + cd);
+        for (Player p : Bukkit.getOnlinePlayers()) {
+            Town t = plugin.data().getTownOfPlayer(p.getUniqueId());
+            if (t != null && w.involves(t.name)) {
+                removeFlags(p);
+                p.sendMessage(Msg.mm("<yellow>⚔ Savaş süresi doldu. <gray>Ele geçirilen araziler olduğu gibi kaldı."));
+            }
+        }
+        save();
     }
 
     private void activate(War w) {
@@ -247,7 +341,7 @@ public class WarManager implements Listener {
             p.sendMessage(Msg.mm(""));
             p.sendMessage(Msg.mm("<red><bold>⚔ SAVAŞ BAŞLADI! ⚔"));
             p.sendMessage(Msg.mm("<yellow>Düşman: <white>" + Msg.esc(topOrg(plugin.data().getTown(w.enemyOf(t.name)))[1])));
-            p.sendMessage(Msg.mm("<gray>Elindeki bayrakla düşman arazisinde <white>sol tıkla<gray> ve fethi tamamla!"));
+            p.sendMessage(Msg.mm("<gray>Bayrakla düşman arazisinde <white>sol tıkla<gray>: bayrağı diktiğin <white>chunk<gray> ele geçer. Kasaba, tüm chunk'ları gidince yıkılır!"));
             p.sendMessage(Msg.mm(""));
             p.showTitle(Title.title(Msg.mm("<red><bold>SAVAŞ BAŞLADI"), Msg.mm("<yellow>Bayrağı düşman arazisine taşı")));
             p.playSound(p.getLocation(), Sound.ENTITY_ENDER_DRAGON_GROWL, 1f, 1f);
@@ -489,6 +583,11 @@ public class WarManager implements Listener {
         if (w == null) return;
         Town here = townAt(p.getLocation());
         if (here == null || !here.name.equalsIgnoreCase(w.enemyOf(mine.name))) return;
+        ChunkPos target = chunkOf(p.getLocation());
+        if (coreProtected(here, target)) {
+            Msg.send(p, "<red>Bu ana chunk (kasaba merkezi). En son fethedilir, önce diğer chunk'ları al!");
+            return;
+        }
 
         double base = plugin.getConfig().getDouble("war.capture-seconds", 60);
         double perClaim = plugin.getConfig().getDouble("war.capture-extra-per-claim", 1.5);
@@ -501,9 +600,9 @@ public class WarManager implements Listener {
         secs = Math.min(max, Math.max(base, secs));
         long total = (long) (secs * 1000);
         BossBar bar = BossBar.bossBar(Msg.mm("<gold><bold>⚔ Fetih: <white>" + Msg.time(total)), 0f, BossBar.Color.RED, BossBar.Overlay.PROGRESS);
-        captures.put(p.getUniqueId(), new Capture(p.getUniqueId(), w.id, total, bar));
+        captures.put(p.getUniqueId(), new Capture(p.getUniqueId(), w.id, total, bar, target));
         p.showBossBar(bar);
-        p.sendMessage(Msg.mm("<gold>⚔ Fetih başladı! <gray>Bayrağı elinden bırakma ve araziden çıkma. (<white>" + Msg.time(total) + "<gray>)"));
+        p.sendMessage(Msg.mm("<gold>⚔ Chunk fethi başladı! <gray>Bayrağı elinden bırakma ve bu chunk'tan çıkma. (<white>" + Msg.time(total) + "<gray>)"));
         p.playSound(p.getLocation(), Sound.BLOCK_BELL_USE, 1f, 1f);
     }
 

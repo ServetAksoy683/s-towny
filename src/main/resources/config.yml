@@ -127,6 +127,10 @@ professions:
 #  Savas
 # =========================================
 war:
+  # Chunk bazli fetih: bayragin dikildigi chunk fetheden kasabaya gecer; son chunk gidince kasaba yikilir.
+  duration-hours: 24        # Savas suresi (baslangictan itibaren); dolunca arazi oldugu gibi kalir. 0 = sinirsiz
+  protect-core-chunk: true  # Spawn (merkez) chunk'i, baska chunk kaldigi surece fethedilemez
+  chunk-xp: 100             # Chunk fetheden oyuncuya XP
   min-level: 10
   prep-hours: 24
   capture-seconds: 60
