@@ -597,7 +597,7 @@ mobs:
   # Bu dunyalarda DOGAL dusman dogmasi engellenir (spawn egg / spawner / komut ile cikarilanlara izin verilir).
   # Dunya zorlugunu "peaceful" yapma: peaceful modda dusmanlar yumurtayla bile cikamaz.
   block-natural-hostile: true
-  # Hayvan cogaltma (yemle, yumurta, kaplumbaga) kapali: spawner/yumurta satisinin degeri korunur
+  # Hayvan cogaltma (yemle ve yumurta) kapali: spawner/yumurta satisinin degeri korunur
   block-breeding: true
   worlds: ["Towny"]
   allowed-reasons: [SPAWNER_EGG, SPAWNER, COMMAND, CUSTOM, DISPENSE_EGG, BUILD_WITHER]

@@ -66,7 +66,7 @@ public class MobSpawnListener implements Listener {
     @EventHandler(priority = EventPriority.HIGH, ignoreCancelled = true)
     public void onSpawn(CreatureSpawnEvent e) {
         SpawnReason sr = e.getSpawnReason();
-        if ((sr == SpawnReason.BREEDING || sr == SpawnReason.EGG || sr == SpawnReason.TURTLE_EGG)
+        if ((sr == SpawnReason.BREEDING || sr == SpawnReason.EGG)
                 && breedingBlocked(e.getLocation().getWorld())) {
             e.setCancelled(true);
             return;
