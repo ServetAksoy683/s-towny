@@ -202,6 +202,13 @@ public class ProfessionManager implements Listener {
                 p.showTitle(Title.title(Msg.mm(prof.colored() + " <white>Seviye " + st[0]), Msg.mm("<yellow>Mesleğin yükseldi!")));
                 p.playSound(p.getLocation(), Sound.ENTITY_PLAYER_LEVELUP, 1f, 1.2f);
                 plugin.levels().addXp(p.getUniqueId(), 40L * st[0]);
+                double lm = plugin.getConfig().getDouble("professions.levelup-money", 25) * st[0];
+                if (lm > 0) {
+                    plugin.economy().deposit(p, lm);
+                    Msg.send(p, "<green>Meslek seviye ödülü: <white>+" + Msg.num(lm) + " <gray>• <aqua>+" + (40L * st[0]) + " Towny XP");
+                }
+                int vx = (int) (plugin.getConfig().getInt("professions.levelup-vanilla-xp", 30) * st[0]);
+                if (vx > 0) p.giveExp(vx);
             }
             if (st[0] >= Profession.MAX_LEVEL) st[1] = 0;
         }

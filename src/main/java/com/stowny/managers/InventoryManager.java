@@ -37,6 +37,9 @@ public class InventoryManager implements Listener {
     private final File dir;
     private final NamespacedKey crateKey;
     private static final NamespacedKey ORAXEN_ID = new NamespacedKey("oraxen", "id");
+    /** `stowny shared` ile verilen (BattlePass vb.) her dunyada gecerli esya. */
+    private static final NamespacedKey PHOENIX_KEY = new NamespacedKey("phoenixcrates", "key");
+    public static final NamespacedKey SHARED_ID = new NamespacedKey("stowny", "shared");
     private final Map<UUID, Map<String, Integer>> snapshots = new HashMap<>();
     private final Map<UUID, Map<Integer, ItemStack>> deathKept = new HashMap<>();
 
@@ -72,6 +75,8 @@ public class InventoryManager implements Listener {
         if (Items.empty(it) || !it.hasItemMeta()) return false;
         var keys = it.getItemMeta().getPersistentDataContainer().getKeys();
         if (keys.isEmpty()) return false;
+        // Kalici (config'ten bagimsiz): Oraxen, stowny shared ve PhoenixCrates anahtarlari HER ZAMAN ortak
+        if (keys.contains(SHARED_ID) || keys.contains(ORAXEN_ID) || keys.contains(PHOENIX_KEY)) return true;
         List<String> cfg = plugin.getConfig().getStringList("inventory-separation.shared-keys");
         if (cfg.isEmpty()) return keys.contains(ORAXEN_ID);
         for (String k : cfg) {

@@ -29,7 +29,7 @@ import java.util.Locale;
 public class ExtraCommands implements CommandExecutor, TabCompleter {
 
     public static final List<String> SUBS = List.of("war", "seviye", "gunluk", "gorev", "meslekler", "sell", "market",
-            "shop", "odul", "pay", "bakiye", "eco", "kasa", "wartest", "bolge", "teslim", "give", "teslimkomut", "spawner", "tspawner");
+            "shop", "odul", "pay", "bakiye", "eco", "kasa", "wartest", "bolge", "teslim", "give", "teslimkomut", "spawner", "tspawner", "guest", "misafir", "shared");
 
     private final STowny plugin;
 
@@ -75,10 +75,16 @@ public class ExtraCommands implements CommandExecutor, TabCompleter {
             case "kasa" -> kasa(sender, a);
             case "wartest" -> wartest(sender, a);
             case "bolge", "bolgesec", "region" -> region(sender, a);
-            case "teslim", "deliver", "give" -> deliver(sender, a, false);
+            case "teslim", "deliver" -> deliver(sender, a, false);
+            case "give" -> {
+                if (a.length >= 1 && (a[0].equalsIgnoreCase("money") || a[0].equalsIgnoreCase("para"))) giveMoney(sender, a);
+                else deliver(sender, a, false);
+            }
+            case "guest", "misafir" -> plugin.guests().command(sender, a);
             case "teslimkomut" -> deliver(sender, a, true);
             case "spawner" -> deliver(sender, a, false, true);
             case "tspawner", "surespawner" -> timedSpawner(sender, a);
+            case "shared", "ortak" -> sharedItem(sender, a);
             default -> { return false; }
         }
         return true;
@@ -101,6 +107,32 @@ public class ExtraCommands implements CommandExecutor, TabCompleter {
      *   /stowny teslim <oyuncu> <MATERIAL> [adet] [carpan]
      *   /stowny teslimkomut <oyuncu> <komut...>   (%player% = oyuncu adi)
      */
+    /** /stowny shared <oyuncu> <MATERYAL> [adet] : her dunyada oyuncuyla kalan esya verir (BattlePass odulleri icin). */
+    private void sharedItem(CommandSender s, String[] a) {
+        if (!s.hasPermission("stowny.admin")) { Msg.send(s, "<red>Yetkin yok."); return; }
+        if (a.length < 2) { Msg.send(s, "<yellow>Kullanım: /stowny shared <oyuncu> <materyal> [adet]"); return; }
+        Player t = Bukkit.getPlayerExact(a[0]);
+        if (t == null) { Msg.send(s, "<red>Oyuncu çevrimiçi değil."); return; }
+        Material m = Material.matchMaterial(a[1]);
+        if (m == null || !m.isItem() || m.isAir()) { Msg.send(s, "<red>Geçersiz materyal: " + Msg.esc(a[1])); return; }
+        int amt = 1;
+        if (a.length >= 3) { try { amt = Integer.parseInt(a[2]); } catch (NumberFormatException e) { Msg.send(s, "<red>Geçersiz adet."); return; } }
+        amt = Math.max(1, Math.min(amt, 100000));
+        while (amt > 0) {
+            int n = Math.min(amt, m.getMaxStackSize());
+            ItemStack it = new ItemStack(m, n);
+            var meta = it.getItemMeta();
+            if (meta != null) {
+                meta.getPersistentDataContainer().set(com.stowny.managers.InventoryManager.SHARED_ID,
+                        org.bukkit.persistence.PersistentDataType.BYTE, (byte) 1);
+                it.setItemMeta(meta);
+            }
+            for (ItemStack left : t.getInventory().addItem(it).values())
+                t.getWorld().dropItem(t.getLocation(), left);
+            amt -= n;
+        }
+    }
+
     private void deliver(CommandSender s, String[] a, boolean command) {
         deliver(s, a, command, false);
     }
@@ -171,6 +203,58 @@ public class ExtraCommands implements CommandExecutor, TabCompleter {
         boolean now = plugin.deliveries().submit(target, com.stowny.managers.DeliveryManager.timedEntry(et, minutes));
         Msg.send(s, (now ? "<green>Teslim edildi" : "<yellow>Towny'ye girince teslim edilecek")
                 + "<gray> (" + com.stowny.managers.TimedSpawnerManager.fmt(minutes) + ").");
+    }
+
+    /** /st give money <miktar> <KasabaAdi> -> kasabanin sahibine (belediye baskani) para bagisi. */
+    private void giveMoney(CommandSender s, String[] a) {
+        if (!(s instanceof Player p)) {
+            Msg.send(s, "<red>Bu komut sadece oyuncular içindir.");
+            return;
+        }
+        if (a.length < 3) {
+            Msg.send(p, "<yellow>Kullanım: <white>/st give money <miktar> <KasabaAdı>");
+            return;
+        }
+        double amount;
+        try {
+            amount = Double.parseDouble(a[1].replace(',', '.'));
+        } catch (NumberFormatException e) {
+            Msg.send(p, "<red>Miktar bir sayı olmalı.");
+            return;
+        }
+        if (Double.isNaN(amount) || Double.isInfinite(amount) || amount > 1_000_000_000_000.0) {
+            Msg.send(p, "<red>Geçersiz miktar.");
+            return;
+        }
+        amount = Math.round(amount * 100.0) / 100.0;
+        double min = Math.max(0.01, plugin.getConfig().getDouble("donate.min-amount", 1));
+        if (amount < min) {
+            Msg.send(p, "<red>En az <white>" + plugin.economy().format(min) + "<red> gönderebilirsin.");
+            return;
+        }
+        Town t = plugin.data().getTown(a[2]);
+        if (t == null) {
+            Msg.send(p, "<red>Kasaba bulunamadı: <white>" + Msg.esc(a[2]));
+            return;
+        }
+        if (t.mayor.equals(p.getUniqueId())) {
+            Msg.send(p, "<red>Kendi kasabana bağış yapamazsın. <gray>Kasaba kasasına para yatırmak için: <white>/st deposit <miktar>");
+            return;
+        }
+        if (!plugin.economy().has(p, amount) || !plugin.economy().withdraw(p, amount)) {
+            Msg.send(p, "<red>Yetersiz bakiye. <gray>Bakiyen: <white>" + plugin.economy().format(plugin.economy().balance(p.getUniqueId())));
+            return;
+        }
+        OfflinePlayer mayor = Bukkit.getOfflinePlayer(t.mayor);
+        plugin.economy().deposit(mayor, amount);
+
+        String money = plugin.economy().format(amount);
+        String mayorName = mayor.getName() != null ? mayor.getName() : "kasaba sahibi";
+        Msg.send(p, "<green>✔ <white>" + money + "<green> bağışın <yellow>" + Msg.esc(t.name) + "<green> kasabasının sahibi <white>"
+                + Msg.esc(mayorName) + "<green> kişisine gönderildi.");
+        plugin.notices().send(t.mayor, "<gold><bold>💰 Bağış <gray>» <yellow>" + Msg.esc(p.getName()) + "<gray> sana <green>" + money
+                + "<gray> gönderdi. <dark_gray>(" + Msg.esc(t.name) + ")");
+        plugin.getLogger().info("Bagis: " + p.getName() + " -> " + mayorName + " (" + t.name + ") " + amount);
     }
 
     private interface PlayerAction { void run(Player p); }
@@ -441,12 +525,29 @@ public class ExtraCommands implements CommandExecutor, TabCompleter {
                 case "odul" -> List.of("para", "esya", "komut", "aciklama", "sil", "reload");
                 case "market" -> List.of("add", "remove", "reload");
                 case "eco" -> List.of("give", "take", "set");
+                case "give" -> List.of("money");
+                case "guest", "misafir" -> {
+                    List<String> l = new ArrayList<>(List.of("confirm", "reject", "past", "touch", "list", "kick"));
+                    for (Town t : plugin.data().allTowns().values()) l.add(t.name);
+                    yield l;
+                }
                 default -> List.of();
             };
-            for (String s : opts) if (s.startsWith(args[1].toLowerCase(Locale.ROOT))) out.add(s);
+            for (String s : opts) if (s.toLowerCase(Locale.ROOT).startsWith(args[1].toLowerCase(Locale.ROOT))) out.add(s);
             if (args[0].equalsIgnoreCase("war") || args[0].equalsIgnoreCase("pay")) {
                 for (Player p : Bukkit.getOnlinePlayers()) if (p.getName().toLowerCase().startsWith(args[1].toLowerCase())) out.add(p.getName());
             }
+        } else if (args.length == 3) {
+            String a0 = args[0].toLowerCase(Locale.ROOT), a1 = args[1].toLowerCase(Locale.ROOT);
+            if ((a0.equals("guest") || a0.equals("misafir")) && (a1.equals("confirm") || a1.equals("reject") || a1.equals("kick"))) {
+                for (Player p : Bukkit.getOnlinePlayers()) if (p.getName().toLowerCase().startsWith(args[2].toLowerCase())) out.add(p.getName());
+            } else if ((a0.equals("guest") || a0.equals("misafir")) && a1.equals("touch")) {
+                if ("clear".startsWith(args[2].toLowerCase())) out.add("clear");
+            } else if (a0.equals("guest") || a0.equals("misafir")) {
+                for (String d : List.of("1", "3", "7", "14")) if (d.startsWith(args[2])) out.add(d);
+            }
+        } else if (args.length == 4 && args[0].equalsIgnoreCase("give") && args[1].equalsIgnoreCase("money")) {
+            for (Town t : plugin.data().allTowns().values()) if (t.name.toLowerCase().startsWith(args[3].toLowerCase())) out.add(t.name);
         }
         return out;
     }

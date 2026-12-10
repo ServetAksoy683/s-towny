@@ -53,8 +53,12 @@ public class LevelManager {
                 if (plugin.worlds().isAllowed(p.getWorld())) {
                     PlayerData d = plugin.players().get(p.getUniqueId());
                     float prog = d.level >= MAX ? 0.999f : (float) Math.min(0.999, d.xp / (double) xpFor(d.level));
-                    p.sendExperienceChange(prog, d.level);
-                    fake.add(p.getUniqueId());
+                    if (plugin.getConfig().getBoolean("levels.override-xp-bar", false)) {
+                        p.sendExperienceChange(prog, d.level);
+                        fake.add(p.getUniqueId());
+                    } else if (fake.remove(p.getUniqueId())) {
+                        p.sendExperienceChange(p.getExp(), p.getLevel());
+                    }
                     // XP barinin ustunde (hotbar ustu) "Seviye" yazisi - hem Java hem Bedrock
                     if (plugin.getConfig().getBoolean("levels.actionbar", true) && !com.stowny.util.Bedrock.isBusy(p)) {
                         String fmt = plugin.getConfig().getString("levels.actionbar-format",

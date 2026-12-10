@@ -6,6 +6,7 @@ import com.stowny.gui.GuiListener;
 import com.stowny.gui.Menus;
 import com.stowny.hooks.PlaceholderApiHook;
 import com.stowny.listeners.DurabilityListener;
+import com.stowny.listeners.InteractGuardListener;
 import com.stowny.listeners.JoinListener;
 import com.stowny.listeners.MobSpawnListener;
 import com.stowny.listeners.ProtectionListener;
@@ -43,6 +44,8 @@ public final class STowny extends JavaPlugin {
     private AlertManager alertManager;
     private DeliveryManager deliveryManager;
     private TimedSpawnerManager timedSpawnerManager;
+    private NoticeManager noticeManager;
+    private GuestManager guestManager;
     private ExtraCommands extraCommands;
 
     @Override
@@ -74,6 +77,8 @@ public final class STowny extends JavaPlugin {
         this.combatManager = new CombatManager(this);
         this.alertManager = new AlertManager(this);
         this.timedSpawnerManager = new TimedSpawnerManager(this);
+        this.noticeManager = new NoticeManager(this);
+        this.guestManager = new GuestManager(this);
         this.deliveryManager = new DeliveryManager(this);
         this.extraCommands = new ExtraCommands(this);
 
@@ -89,6 +94,10 @@ public final class STowny extends JavaPlugin {
         deliveryManager.startTask();
         pm.registerEvents(timedSpawnerManager, this);
         timedSpawnerManager.startTask();
+        pm.registerEvents(noticeManager, this);
+        pm.registerEvents(guestManager, this);
+        guestManager.startTask();
+        pm.registerEvents(new InteractGuardListener(this), this);
         pm.registerEvents(new GuiListener(), this);
         pm.registerEvents(professionManager, this);
         pm.registerEvents(warManager, this);
@@ -132,6 +141,8 @@ public final class STowny extends JavaPlugin {
         if (mapManager != null) mapManager.shutdown();
         if (shopManager != null) shopManager.save();
         if (timedSpawnerManager != null) timedSpawnerManager.save();
+        if (guestManager != null) guestManager.save();
+        if (noticeManager != null) noticeManager.save();
         if (playerData != null) playerData.save();
         if (dataManager != null) dataManager.save();
         getLogger().info("S-Towny devre disi birakildi.");
@@ -142,6 +153,8 @@ public final class STowny extends JavaPlugin {
     public CombatManager combat() { return combatManager; }
     public DeliveryManager deliveries() { return deliveryManager; }
     public TimedSpawnerManager timedSpawners() { return timedSpawnerManager; }
+    public NoticeManager notices() { return noticeManager; }
+    public GuestManager guests() { return guestManager; }
     public LangManager lang() { return langManager; }
     public SoundManager sounds() { return soundManager; }
     public PlayerDataManager players() { return playerData; }

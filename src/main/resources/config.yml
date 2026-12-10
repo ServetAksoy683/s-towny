@@ -92,6 +92,8 @@ inventory-separation:
   # Oraxen: "oraxen:id". ItemsAdder kullaniyorsan "itemsadder:custom_item" da ekleyebilirsin.
   shared-keys:
     - "oraxen:id"
+    - "stowny:shared"
+    - "phoenixcrates:key"
   # true: olunce Oraxen/ozel esyalar dusmez, yeniden dogunca ayni slotlara geri verilir (her dunyada)
   keep-shared-on-death: true
   crate-worlds:
@@ -101,6 +103,8 @@ inventory-separation:
 #  Seviye (1-200)
 # =========================================
 levels:
+  # true: Vanilla XP cubugu Towny seviyesini gosterir (eski kilit). false: XP cubugu serbest, Towny seviyesi action bar'da.
+  override-xp-bar: false
   # Seviye odulundeki para nereye yatsin: towny ($ bakiyesi) | wcoin (W Coin / Vault) | both
   reward-currency: towny
   xp-base: 60
@@ -117,6 +121,9 @@ levels:
 #  professions.madenci.blocks.DIAMOND_ORE: "15,1.5"   ("xp,para")
 # =========================================
 professions:
+  # Meslek seviye atlayinca: para = levelup-money x yeni seviye, vanilla XP = levelup-vanilla-xp x yeni seviye
+  levelup-money: 25
+  levelup-vanilla-xp: 30
   money-per-level: 0.10
   xp-per-level: 0.08
   general-xp-factor: 0.3
@@ -605,3 +612,19 @@ mobs:
   block-breeding: true
   worlds: ["Towny"]
   allowed-reasons: [SPAWNER_EGG, SPAWNER, COMMAND, CUSTOM, DISPENSE_EGG, BUILD_WITHER]
+
+# Misafir (ziyaretci) sistemi: /st guest <Kasaba> [gun]
+guest:
+  minutes-per-day: 20        # 1 Minecraft gunu = kac gercek dakika
+  max-days: 30               # Bir basvuruda istenebilecek en fazla gun
+  request-expire-hours: 48   # Cevaplanmayan basvuru kac saat sonra silinsin
+  warn-minutes: [10, 5, 1]   # Sure bitmeden kac dakika kala misafire uyari gitsin
+  touch-seconds: 60          # /st guest touch modu kac saniye acik kalsin
+
+# /st give money <miktar> <Kasaba> (kasaba sahibine bagis)
+donate:
+  min-amount: 1
+
+# Claimli arazide etkilesim korumasi (kapi, sandik, koylu, zirh askisi, dugme, kova vb.)
+interact-guard:
+  enabled: true

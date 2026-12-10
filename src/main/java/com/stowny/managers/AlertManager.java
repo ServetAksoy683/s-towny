@@ -82,6 +82,7 @@ public class AlertManager implements Listener {
 
     private boolean friendly(Town own, Town target, Player p) {
         if (target.isResident(p.getUniqueId())) return true;
+        if (plugin.guests().isGuest(p.getUniqueId(), target)) return true;
         if (own == null) return false;
         if (own.name.equalsIgnoreCase(target.name)) return true;
         return own.kingdomName != null && own.kingdomName.equalsIgnoreCase(target.kingdomName);

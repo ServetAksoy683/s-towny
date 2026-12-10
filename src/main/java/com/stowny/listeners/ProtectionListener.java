@@ -5,17 +5,14 @@ import com.stowny.model.ChunkPos;
 import com.stowny.model.Town;
 import org.bukkit.Location;
 import org.bukkit.block.Block;
-import org.bukkit.block.Container;
 import org.bukkit.entity.Player;
 import org.bukkit.event.EventHandler;
 import org.bukkit.event.Listener;
-import org.bukkit.event.block.Action;
 import org.bukkit.event.block.BlockBreakEvent;
 import org.bukkit.event.block.BlockExplodeEvent;
 import org.bukkit.event.block.BlockPlaceEvent;
 import org.bukkit.event.entity.EntityDamageByEntityEvent;
 import org.bukkit.event.entity.EntityExplodeEvent;
-import org.bukkit.event.player.PlayerInteractEvent;
 
 import java.util.List;
 
@@ -52,24 +49,6 @@ public class ProtectionListener implements Listener {
             }
             event.setCancelled(true);
             p.sendMessage(plugin.lang().get("protection-denied", "%town%", town.name));
-        }
-    }
-
-    @EventHandler
-    public void onInteract(PlayerInteractEvent event) {
-        if (event.getAction() != Action.RIGHT_CLICK_BLOCK || event.getClickedBlock() == null) {
-            return;
-        }
-        if (!(event.getClickedBlock().getState() instanceof Container)) {
-            return;
-        }
-        if (plugin.shops().shopAt(event.getClickedBlock()) != null) {
-            return; // magaza sandigini ShopManager yonetir
-        }
-        Town town = ownerTown(event.getClickedBlock().getLocation());
-        if (town != null && !bypass(event.getPlayer()) && !town.canBreak(event.getPlayer().getUniqueId())) {
-            event.setCancelled(true);
-            event.getPlayer().sendMessage(plugin.lang().get("protection-denied", "%town%", town.name));
         }
     }
 

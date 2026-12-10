@@ -105,6 +105,10 @@ public class SCommand implements CommandExecutor {
                     + "<gray>Kasaba kurmak için: <white>/st create [kasaba-adı]");
             return;
         }
+        if (com.stowny.managers.GuestManager.isReserved(name)) {
+            player.sendMessage(plugin.lang().get("invalid-name"));
+            return;
+        }
         if (!NAME_PATTERN.matcher(name).matches()) {
             player.sendMessage(plugin.lang().get("invalid-name"));
             return;
@@ -849,7 +853,7 @@ public class SCommand implements CommandExecutor {
             player.sendMessage(plugin.lang().get("not-mayor"));
             return;
         }
-        if (args.length < 1 || !NAME_PATTERN.matcher(args[0]).matches()) {
+        if (args.length < 1 || !NAME_PATTERN.matcher(args[0]).matches() || com.stowny.managers.GuestManager.isReserved(args[0])) {
             player.sendMessage(plugin.lang().get("invalid-name"));
             return;
         }
@@ -872,6 +876,7 @@ public class SCommand implements CommandExecutor {
             }
         }
 
+        plugin.guests().renameTown(old, town.name);
         plugin.map().removeTown(old);
         plugin.map().refreshTown(town);
 
@@ -980,6 +985,7 @@ public class SCommand implements CommandExecutor {
 
         plugin.map().removeTown(town.name);
         plugin.data().removeTown(town);
+        plugin.guests().purgeTown(town.name);
         plugin.bossbar().refreshAll();
         plugin.sounds().play(mayor, "success");
         mayor.sendMessage(plugin.lang().get("delete-done", "%town%", town.name));

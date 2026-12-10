@@ -497,6 +497,7 @@ public class WarManager implements Listener {
         if (destroy) {
             plugin.map().removeTown(loser.name);
             plugin.data().removeTown(loser);
+            plugin.guests().purgeTown(loser.name);
             plugin.data().save();
         }
     }

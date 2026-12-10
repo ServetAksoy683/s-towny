@@ -124,6 +124,7 @@ public class TaxManager {
         Bukkit.broadcast(Msg.mm("<red>✘ <yellow>" + Msg.esc(town.name) + " <gray>bakım ücretini ödeyemediği için yok oldu."));
         plugin.map().removeTown(town.name);
         plugin.data().removeTown(town);
+        plugin.guests().purgeTown(town.name);
     }
 
     private void notify(UUID uuid, String mini) {
