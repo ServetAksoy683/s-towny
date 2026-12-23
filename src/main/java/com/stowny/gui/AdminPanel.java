@@ -41,6 +41,12 @@ public class AdminPanel {
             {"combat.block-teleport-in-war", "Savaşta ışınlanma engeli", "ENDER_PEARL", "Savaşta /st spawn kapalı"},
     };
 
+    /** Her zaman ACIK kalmasi gereken ayarlar: acilista otomatik acilir, panelden kapatilamaz. */
+    private static final java.util.Set<String> LOCKED = java.util.Set.of(
+            "interact-guard.enabled", "mobs.block-natural-hostile", "mobs.block-breeding",
+            "inventory-separation.enabled", "inventory-separation.keep-shared-on-death",
+            "rebirth.skills.enabled", "war.protect-core-chunk", "combat.block-teleport-in-war");
+
     private final STowny plugin;
     private final File overrideFile;
 
@@ -51,11 +57,14 @@ public class AdminPanel {
 
     /** Acilista: panelden degistirilen ayarlari config uzerine uygular (config.yml dosyasina dokunmaz). */
     public void loadOverrides() {
-        if (!overrideFile.exists()) return;
-        YamlConfiguration y = YamlConfiguration.loadConfiguration(overrideFile);
-        for (String k : y.getKeys(false)) {
-            if (y.isBoolean(k)) plugin.getConfig().set(k.replace('~', '.'), y.getBoolean(k));
+        if (overrideFile.exists()) {
+            YamlConfiguration y = YamlConfiguration.loadConfiguration(overrideFile);
+            for (String k : y.getKeys(false)) {
+                String path = k.replace('~', '.');
+                if (y.isBoolean(k) && !LOCKED.contains(path)) plugin.getConfig().set(path, y.getBoolean(k));
+            }
         }
+        for (String k : LOCKED) plugin.getConfig().set(k, true);
     }
 
     private void persist(String path, boolean value) {
@@ -110,6 +119,7 @@ public class AdminPanel {
                     "<dark_gray>Savaşı sonlandır"));
             inv.setItem(14, Items.make(Material.COMPARATOR, "<yellow><bold>Ayarlar", "<gray>Özellikleri aç / kapat",
                     "<dark_gray>Değişiklikler kalıcıdır"));
+            inv.setItem(9, Items.make(Material.NETHER_STAR, "<light_purple><bold>Kendim", "<gray>Kendine para, XP, seviye,", "<gray>meslek seviyesi ve rebirth ver"));
             inv.setItem(15, Items.make(Material.WRITABLE_BOOK, "<green><bold>Verileri Kaydet", "<gray>Kasaba + oyuncu verisini diske yazar"));
             inv.setItem(16, Items.make(Material.PAPER, "<white><bold>Komutlar", "<gray>/st eco give|take|set", "<gray>/st give money <miktar> <kasaba>",
                     "<gray>/stowny shared|spawner|tspawner", "<gray>/st odul ... | /st market ..."));
@@ -120,6 +130,7 @@ public class AdminPanel {
         public void onClick(Player p, int slot, ClickType click) {
             if (!allowed(p)) return;
             switch (slot) {
+                case 9 -> new PlayerDetail(p.getUniqueId()).open(p);
                 case 10 -> new Towns(0).open(p);
                 case 11 -> new Players(0).open(p);
                 case 12 -> new Wars().open(p);
@@ -311,6 +322,8 @@ public class AdminPanel {
             inv.setItem(11, Items.make(Material.IRON_INGOT, "<red>Para al", "<gray>Sol: <white>-1000 <gray>• Shift+sol: <white>-10000"));
             inv.setItem(13, Items.make(Material.EXPERIENCE_BOTTLE, "<aqua>Towny seviyesi", "<gray>Sol: <white>+1 <gray>• Sağ: <white>-1",
                     "<gray>Shift: <white>±10", "<dark_gray>XP sıfırlanır"));
+            inv.setItem(14, Items.make(Material.EXPERIENCE_BOTTLE, 1, "<aqua>Towny XP ver", "<gray>Sol: <white>+1000 <gray>• Shift+sol: <white>+10000",
+                    "<gray>Sağ: <white>-1000", "<dark_gray>Seviye atlama otomatik"));
             inv.setItem(15, Items.make(Material.ENDER_PEARL, "<aqua>Yanına ışınlan"));
             inv.setItem(16, Items.make(Material.ENDER_EYE, "<aqua>Seni ona ışınla (çek)"));
             Profession[] order = Profession.values();
@@ -340,6 +353,12 @@ public class AdminPanel {
                     int delta = (click.isRightClick() ? -1 : 1) * (click.isShiftClick() ? 10 : 1);
                     d.level = Math.max(1, Math.min(com.stowny.managers.LevelManager.MAX, d.level + delta));
                     d.xp = 0;
+                    plugin.players().markDirty();
+                }
+                case 14 -> {
+                    long amt = click.isShiftClick() ? 10000 : 1000;
+                    if (click.isRightClick()) d.xp = Math.max(0, d.xp - amt);
+                    else plugin.levels().addXp(target, amt);
                     plugin.players().markDirty();
                 }
                 case 15 -> { if (online != null) { p.closeInventory(); p.teleport(online.getLocation()); } return; }
@@ -402,10 +421,12 @@ public class AdminPanel {
             border(this, 4);
             for (int i = 0; i < TOGGLES.length && i < 21; i++) {
                 String[] t = TOGGLES[i];
-                boolean on = plugin.getConfig().getBoolean(t[0], false);
+                boolean locked = LOCKED.contains(t[0]);
+                boolean on = locked || plugin.getConfig().getBoolean(t[0], false);
                 Material m = Material.matchMaterial(t[2]);
                 ItemStack it = Items.make(m == null ? Material.PAPER : m, (on ? "<green>● " : "<red>○ ") + t[1],
-                        "<gray>" + t[3], on ? "<green>AÇIK" : "<red>KAPALI", "<yellow>Tıkla: değiştir");
+                        "<gray>" + t[3], on ? "<green>AÇIK" : "<red>KAPALI",
+                        locked ? "<gold>🔒 Sistem gereği hep açık" : "<yellow>Tıkla: değiştir");
                 inv.setItem(slotFor(i), on ? Items.glow(it) : it);
             }
             inv.setItem(31, Items.make(Material.ARROW, "<yellow>Geri"));
@@ -419,6 +440,7 @@ public class AdminPanel {
             if (slot == 31) { new Main().open(p); return; }
             for (int i = 0; i < TOGGLES.length && i < 21; i++) {
                 if (slot == slotFor(i)) {
+                    if (LOCKED.contains(TOGGLES[i][0])) { Msg.send(p, "<gold>🔒 Bu ayar sistem gereği her zaman açık, kapatılamaz."); return; }
                     boolean now = !plugin.getConfig().getBoolean(TOGGLES[i][0], false);
                     persist(TOGGLES[i][0], now);
                     new Settings().open(p);
