@@ -73,10 +73,14 @@ public class Menus {
                 lore.add("");
                 lore.add("<gray>Seviye: <white>" + st[0] + "<gray>/" + Profession.MAX_LEVEL);
                 lore.add(max ? "<gold>Maksimum seviye!" : Msg.bar(st[1] / (double) need, 16) + " <gray>" + st[1] + "/" + need);
-                lore.add("<gray>Para: <green>x" + Msg.num(plugin.professions().moneyMult(st[0]))
-                        + " <gray>XP: <aqua>x" + Msg.num(plugin.professions().xpMult(st[0])));
+                int rbN = d.rebirth(pr);
+                lore.add("<gray>Para: <green>x" + Msg.num(plugin.professions().moneyMult(st[0]) * plugin.professions().rebirthMoney(rbN))
+                        + " <gray>XP: <aqua>x" + Msg.num(plugin.professions().xpMult(st[0]) * plugin.professions().rebirthXp(rbN)));
+                lore.add("<gray>Rebirth: <yellow>" + rbN + "<gray>/" + plugin.professions().maxRebirth());
+                lore.add(plugin.professions().skillText(pr, rbN));
+                if (max && rbN < plugin.professions().maxRebirth()) lore.add("<gold>Rebirth hazır! <gray>Sağ tık: <white>/st rebirth");
                 lore.add("<gray>Bugün: <gold>" + Msg.num(d.earnedToday.getOrDefault(pr, 0.0))
-                        + "<gray>/" + Msg.num(plugin.professions().dailyCap(st[0])));
+                        + "<gray>/" + Msg.num(plugin.professions().dailyCap(st[0]) * plugin.professions().rebirthMoney(rbN)));
                 ItemStack it = Items.make(pr.icon, 1, pr.colored(), lore);
                 inv.setItem(iconSlots[i], active ? Items.glow(it) : it);
                 inv.setItem(infoSlots[i], Items.make(Material.BOOK, pr.color + "Kazanç listesi", "<gray>Hangi blok ne kadar kazandırır?"));
@@ -92,7 +96,10 @@ public class Menus {
         public void onClick(Player p, int slot, ClickType click) {
             Profession[] order = Profession.values();
             for (int i = 0; i < 3; i++) {
-                if (slot == iconSlots[i]) { choose(p, order[i]); return; }
+                if (slot == iconSlots[i]) {
+                    if (click == ClickType.RIGHT || click == ClickType.SHIFT_RIGHT) { p.closeInventory(); plugin.professions().rebirth(p, new String[]{order[i].key()}); return; }
+                    choose(p, order[i]); return;
+                }
                 if (slot == infoSlots[i]) { new ProfDetail(order[i], 0, p).open(p); return; }
             }
             if (slot == 31) {
@@ -129,12 +136,13 @@ public class Menus {
             this.pages = Math.max(1, (list.size() + 44) / 45);
             this.page = Math.max(0, Math.min(page, pages - 1));
             int lvl = plugin.players().get(p.getUniqueId()).prof(prof)[0];
+            int rbD = plugin.players().get(p.getUniqueId()).rebirth(prof);
             for (int i = 0; i < 45; i++) {
                 int idx = this.page * 45 + i;
                 if (idx >= list.size()) continue;
                 Map.Entry<Material, double[]> e = list.get(idx);
-                double xp = e.getValue()[0] * plugin.professions().xpMult(lvl);
-                double money = e.getValue()[1] * plugin.professions().moneyMult(lvl);
+                double xp = e.getValue()[0] * plugin.professions().xpMult(lvl) * plugin.professions().rebirthXp(rbD);
+                double money = e.getValue()[1] * plugin.professions().moneyMult(lvl) * plugin.professions().rebirthMoney(rbD);
                 Material icon = e.getKey().isItem() ? e.getKey() : Material.PAPER;
                 inv.setItem(i, Items.make(icon, 1, prof.color + e.getKey().name().replace('_', ' '),
                         List.of("<gray>XP: <aqua>+" + Msg.num(xp), "<gray>Para: <gold>+" + Msg.num(money), "<dark_gray>(seviyene göre)")));

@@ -120,6 +120,21 @@ levels:
 #  Meslekler (max seviye 10). Blok odulleri ProfessionManager'da; ozel deger icin:
 #  professions.madenci.blocks.DIAMOND_ORE: "15,1.5"   ("xp,para")
 # =========================================
+# =========================================
+#  Rebirth (meslek 10. seviyede /st rebirth ile seviye 1'e doner, carpanlar ve beceriler kalici artar)
+# =========================================
+rebirth:
+  max: 10                    # meslek basina azami rebirth
+  money-per-rebirth: 0.5     # her rebirth +%50 para
+  xp-per-rebirth: 0.5        # her rebirth +%50 meslek XP
+  reward-money: 500          # tek seferlik odul = bu x yeni rebirth no
+  reward-xp: 500             # Towny XP odulu (x rebirth no)
+  broadcast: true
+  skills:
+    enabled: true
+    max-blocks: 6            # Madenci/Oduncu en fazla kac blok birden
+    max-farm-radius: 4       # Ciftci alan hasadi azami yaricap
+
 professions:
   # Meslek seviye atlayinca: para = levelup-money x yeni seviye, vanilla XP = levelup-vanilla-xp x yeni seviye
   levelup-money: 25

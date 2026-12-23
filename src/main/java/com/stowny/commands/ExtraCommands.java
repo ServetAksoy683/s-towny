@@ -29,7 +29,7 @@ import java.util.Locale;
 public class ExtraCommands implements CommandExecutor, TabCompleter {
 
     public static final List<String> SUBS = List.of("war", "seviye", "gunluk", "gorev", "meslekler", "sell", "market",
-            "shop", "odul", "pay", "bakiye", "eco", "kasa", "wartest", "bolge", "teslim", "give", "teslimkomut", "spawner", "tspawner", "guest", "misafir", "shared");
+            "shop", "odul", "pay", "bakiye", "eco", "kasa", "wartest", "bolge", "teslim", "give", "teslimkomut", "spawner", "tspawner", "guest", "misafir", "shared", "rebirth", "admin");
 
     private final STowny plugin;
 
@@ -85,6 +85,8 @@ public class ExtraCommands implements CommandExecutor, TabCompleter {
             case "spawner" -> deliver(sender, a, false, true);
             case "tspawner", "surespawner" -> timedSpawner(sender, a);
             case "shared", "ortak" -> sharedItem(sender, a);
+            case "admin", "panel" -> player(sender, p -> plugin.admin().open(p));
+            case "rebirth", "yenidendogus" -> player(sender, p -> plugin.professions().rebirth(p, a));
             default -> { return false; }
         }
         return true;
@@ -526,6 +528,7 @@ public class ExtraCommands implements CommandExecutor, TabCompleter {
                 case "market" -> List.of("add", "remove", "reload");
                 case "eco" -> List.of("give", "take", "set");
                 case "give" -> List.of("money");
+                case "rebirth" -> List.of("madenci", "oduncu", "ciftci", "confirm");
                 case "guest", "misafir" -> {
                     List<String> l = new ArrayList<>(List.of("confirm", "reject", "past", "touch", "list", "kick"));
                     for (Town t : plugin.data().allTowns().values()) l.add(t.name);

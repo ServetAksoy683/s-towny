@@ -46,11 +46,14 @@ public final class STowny extends JavaPlugin {
     private TimedSpawnerManager timedSpawnerManager;
     private NoticeManager noticeManager;
     private GuestManager guestManager;
+    private com.stowny.gui.AdminPanel adminPanel;
     private ExtraCommands extraCommands;
 
     @Override
     public void onEnable() {
         saveDefaultConfig();
+        this.adminPanel = new com.stowny.gui.AdminPanel(this);
+        this.adminPanel.loadOverrides();
 
         this.langManager = new LangManager(this);
         this.soundManager = new SoundManager(this);
@@ -175,5 +178,6 @@ public final class STowny extends JavaPlugin {
     public ShopManager shops() { return shopManager; }
     public InventoryManager inventories() { return inventoryManager; }
     public Menus menus() { return menus; }
+    public com.stowny.gui.AdminPanel admin() { return adminPanel; }
     public ExtraCommands commands() { return extraCommands; }
 }

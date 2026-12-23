@@ -123,6 +123,34 @@ public class ProfessionManager implements Listener {
 
     public double xpMult(int level) { return 1 + (level - 1) * plugin.getConfig().getDouble("professions.xp-per-level", 0.08); }
 
+    public int maxRebirth() { return plugin.getConfig().getInt("rebirth.max", 10); }
+
+    /** Rebirth basina para carpani: 1 + R x 0.5 (config). */
+    public double rebirthMoney(int r) { return 1 + r * plugin.getConfig().getDouble("rebirth.money-per-rebirth", 0.5); }
+
+    public double rebirthXp(int r) { return 1 + r * plugin.getConfig().getDouble("rebirth.xp-per-rebirth", 0.5); }
+
+    /** Beceri: 1. rebirth=2, 2.=2, 3.=3, 4.=3, 5.=4 ... blok (Madenci/Oduncu). */
+    public int multiBlocks(int r) {
+        if (r <= 0) return 1;
+        return Math.min(plugin.getConfig().getInt("rebirth.skills.max-blocks", 6), 1 + (r + 1) / 2);
+    }
+
+    /** Ciftci alan hasadi yaricapi: 1. rebirth=1 (3x3), 3.=2 (5x5), 5.=3 ... */
+    public int farmRadius(int r) {
+        if (r <= 0) return 0;
+        return Math.min(plugin.getConfig().getInt("rebirth.skills.max-farm-radius", 4), (r + 1) / 2);
+    }
+
+    public String skillText(Profession pr, int r) {
+        if (r <= 0) return "<dark_gray>Beceri: <gray>İlk rebirth'te açılır";
+        return switch (pr) {
+            case MADENCI -> "<gray>Beceri: <aqua>Kazma ile " + multiBlocks(r) + "'er blok kırma";
+            case ODUNCU -> "<gray>Beceri: <aqua>Baltayla " + multiBlocks(r) + "'er kütük kesme";
+            case CIFTCI -> "<gray>Beceri: <aqua>" + (2 * farmRadius(r) + 1) + "x" + (2 * farmRadius(r) + 1) + " alan hasadı + otomatik dikim";
+        };
+    }
+
     public double dailyCap(int level) {
         return plugin.getConfig().getDouble("professions.daily-money-cap", 250) * (1 + (level - 1) * 0.2);
     }
@@ -179,16 +207,142 @@ public class ProfessionManager implements Listener {
             return;
         }
         int[] st = d.prof(prof);
-        double money = base[1] * moneyMult(st[0]);
-        long xp = Math.max(1, Math.round(base[0] * xpMult(st[0])));
+        int rb = d.rebirth(prof);
+        double money = base[1] * moneyMult(st[0]) * rebirthMoney(rb);
+        long xp = Math.max(1, Math.round(base[0] * xpMult(st[0]) * rebirthXp(rb)));
         double earned = d.earnedToday.getOrDefault(prof, 0.0);
-        double cap = dailyCap(st[0]);
+        double cap = dailyCap(st[0]) * rebirthMoney(rb);
         if (earned + money > cap) money = Math.max(0, cap - earned);
         if (money > 0) {
             plugin.economy().deposit(p, money);
             d.earnedToday.put(prof, earned + money);
         }
         addProfXp(p, prof, xp, money);
+        if (rb > 0 && !skillBusy && plugin.getConfig().getBoolean("rebirth.skills.enabled", true)) {
+            skillBusy = true;
+            try { skills(p, prof, b, rb); }
+            catch (Throwable ex) { plugin.getLogger().warning("Rebirth becerisi hatasi: " + ex); }
+            finally { skillBusy = false; }
+        }
+    }
+
+    // ===================== REBIRTH BECERILERI =====================
+    private boolean skillBusy = false;
+    private static final java.util.Set<Material> CROPS = java.util.EnumSet.of(Material.WHEAT, Material.CARROTS, Material.POTATOES,
+            Material.BEETROOTS, Material.NETHER_WART, Material.COCOA, Material.SWEET_BERRY_BUSH, Material.TORCHFLOWER_CROP, Material.PITCHER_CROP);
+
+    private void skills(Player p, Profession prof, Block origin, int rb) {
+        org.bukkit.inventory.ItemStack tool = p.getInventory().getItemInMainHand();
+        String tn = tool.getType().name();
+        switch (prof) {
+            case MADENCI -> {
+                if (!tn.endsWith("_PICKAXE")) return;
+                org.bukkit.block.BlockFace face = dominantFace(p);
+                chain(p, prof, origin, face, multiBlocks(rb) - 1, tool);
+            }
+            case ODUNCU -> {
+                if (!tn.endsWith("_AXE")) return;
+                chain(p, prof, origin, org.bukkit.block.BlockFace.UP, multiBlocks(rb) - 1, tool);
+            }
+            case CIFTCI -> {
+                int r = farmRadius(rb);
+                for (int dx = -r; dx <= r; dx++) {
+                    for (int dz = -r; dz <= r; dz++) {
+                        if (dx == 0 && dz == 0) continue;
+                        Block c = origin.getRelative(dx, 0, dz);
+                        if (!CROPS.contains(c.getType()) || !(c.getBlockData() instanceof Ageable a)) continue;
+                        if (a.getAge() < a.getMaximumAge()) continue;
+                        org.bukkit.event.block.BlockBreakEvent ev = new org.bukkit.event.block.BlockBreakEvent(c, p);
+                        Bukkit.getPluginManager().callEvent(ev);
+                        if (ev.isCancelled()) continue;
+                        if (ev.isDropItems()) for (org.bukkit.inventory.ItemStack drop : c.getDrops(tool, p)) c.getWorld().dropItemNaturally(c.getLocation(), drop);
+                        a.setAge(0);
+                        c.setBlockData(a);
+                    }
+                }
+            }
+        }
+    }
+
+    private void chain(Player p, Profession prof, Block origin, org.bukkit.block.BlockFace face, int extra, org.bukkit.inventory.ItemStack tool) {
+        Block cur = origin;
+        for (int i = 0; i < extra; i++) {
+            cur = cur.getRelative(face);
+            // Sadece meslek tablosundaki (taş / maden) bloklar kırılır
+            boolean ok = table.get(prof).containsKey(cur.getType());
+            if (!ok) return;
+            org.bukkit.event.block.BlockBreakEvent ev = new org.bukkit.event.block.BlockBreakEvent(cur, p);
+            Bukkit.getPluginManager().callEvent(ev);
+            if (ev.isCancelled()) return;
+            if (ev.isDropItems()) cur.breakNaturally(tool);
+            else cur.setType(Material.AIR);
+        }
+    }
+
+    private static org.bukkit.block.BlockFace dominantFace(Player p) {
+        org.bukkit.util.Vector v = p.getEyeLocation().getDirection();
+        double ax = Math.abs(v.getX()), ay = Math.abs(v.getY()), az = Math.abs(v.getZ());
+        if (ay >= ax && ay >= az) return v.getY() > 0 ? org.bukkit.block.BlockFace.UP : org.bukkit.block.BlockFace.DOWN;
+        if (ax >= az) return v.getX() > 0 ? org.bukkit.block.BlockFace.EAST : org.bukkit.block.BlockFace.WEST;
+        return v.getZ() > 0 ? org.bukkit.block.BlockFace.SOUTH : org.bukkit.block.BlockFace.NORTH;
+    }
+
+    // ===================== REBIRTH KOMUTU =====================
+    private final Map<UUID, Object[]> pendingRebirth = new HashMap<>();
+
+    /** /st rebirth [meslek] | /st rebirth confirm */
+    public void rebirth(Player p, String[] a) {
+        PlayerData d = plugin.players().get(p.getUniqueId());
+        boolean confirm = a.length >= 1 && (a[0].equalsIgnoreCase("confirm") || a[0].equalsIgnoreCase("onayla"));
+        Profession pr = d.active;
+        if (a.length >= 1 && !confirm) {
+            Profession f = Profession.byKey(a[0].toLowerCase(java.util.Locale.ROOT).replace('ç', 'c').replace('ı', 'i'));
+            if (f == null) { Msg.send(p, "<red>Bilinmeyen meslek. <gray>(madenci, oduncu, ciftci)"); return; }
+            pr = f;
+        }
+        if (confirm) {
+            Object[] pend = pendingRebirth.remove(p.getUniqueId());
+            if (pend == null || (long) pend[1] < System.currentTimeMillis()) {
+                Msg.send(p, "<red>Bekleyen rebirth onayın yok. <gray>Önce <white>/st rebirth <gray>yaz.");
+                return;
+            }
+            pr = (Profession) pend[0];
+        }
+        if (pr == null) { Msg.send(p, "<red>Önce bir meslek seç: <white>/st meslekler"); return; }
+        int[] st = d.prof(pr);
+        int rb = d.rebirth(pr);
+        if (rb >= maxRebirth()) { Msg.send(p, pr.colored() + " <gold>zaten maksimum rebirth seviyesinde (" + rb + ")."); return; }
+        if (st[0] < Profession.MAX_LEVEL) {
+            Msg.send(p, "<red>Rebirth için " + pr.colored() + "<red> mesleğinin <white>" + Profession.MAX_LEVEL
+                    + "<red>. seviyeye ulaşması gerek. <gray>(Şu an: " + st[0] + ")");
+            return;
+        }
+        int next = rb + 1;
+        if (!confirm) {
+            pendingRebirth.put(p.getUniqueId(), new Object[]{pr, System.currentTimeMillis() + 30_000L});
+            Msg.send(p, "<gold><bold>━━ REBIRTH ━━");
+            Msg.send(p, pr.colored() + " <gray>seviyen <white>1<gray>'e düşecek, rebirth: <white>" + rb + " <gray>→ <yellow>" + next);
+            Msg.send(p, "<gray>Para: <green>x" + Msg.num(rebirthMoney(rb)) + " <gray>→ <green>x" + Msg.num(rebirthMoney(next))
+                    + " <gray>• XP: <aqua>x" + Msg.num(rebirthXp(rb)) + " <gray>→ <aqua>x" + Msg.num(rebirthXp(next)));
+            Msg.send(p, skillText(pr, next));
+            Msg.send(p, "<gray>Tek seferlik ödül: <green>+" + Msg.num(plugin.getConfig().getDouble("rebirth.reward-money", 500) * next)
+                    + " <gray>• <aqua>+" + (long) (plugin.getConfig().getDouble("rebirth.reward-xp", 500) * next) + " Towny XP");
+            Msg.send(p, "<yellow>Onaylamak için 30 sn içinde: <white><click:run_command:'/st rebirth confirm'><u>/st rebirth confirm</u></click>");
+            return;
+        }
+        st[0] = 1;
+        st[1] = 0;
+        d.rebirth.put(pr, next);
+        double rm = plugin.getConfig().getDouble("rebirth.reward-money", 500) * next;
+        long rx = (long) (plugin.getConfig().getDouble("rebirth.reward-xp", 500) * next);
+        if (rm > 0) plugin.economy().deposit(p, rm);
+        if (rx > 0) plugin.levels().addXp(p.getUniqueId(), rx);
+        plugin.players().markDirty();
+        p.showTitle(Title.title(Msg.mm("<gold><bold>REBIRTH " + next), Msg.mm(pr.colored() + " <yellow>yeniden doğdu!")));
+        p.playSound(p.getLocation(), Sound.UI_TOAST_CHALLENGE_COMPLETE, 1f, 1f);
+        Msg.send(p, "<green>Rebirth tamamlandı! " + skillText(pr, next));
+        if (plugin.getConfig().getBoolean("rebirth.broadcast", true))
+            Bukkit.broadcast(Msg.mm("<gold>★ <white>" + Msg.esc(p.getName()) + " <gray>" + pr.colored() + " <gray>mesleğinde <yellow>Rebirth " + next + " <gray>yaptı!"));
     }
 
     public void addProfXp(Player p, Profession prof, long xp, double money) {

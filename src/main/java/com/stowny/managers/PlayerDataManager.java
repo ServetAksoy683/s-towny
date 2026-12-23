@@ -72,6 +72,7 @@ public class PlayerDataManager {
                 d.prof(p)[0] = Math.max(1, s.getInt("prof." + p.key() + ".level", 1));
                 d.prof(p)[1] = s.getInt("prof." + p.key() + ".xp", 0);
                 d.earnedToday.put(p, s.getDouble("earned." + p.key(), 0));
+                d.rebirth.put(p, Math.max(0, s.getInt("rebirth." + p.key(), 0)));
             }
             for (String q : s.getStringList("quests")) {
                 String[] a = q.split(":");
@@ -99,6 +100,7 @@ public class PlayerDataManager {
                 y.set(p + ".prof." + pr.key() + ".level", d.prof(pr)[0]);
                 y.set(p + ".prof." + pr.key() + ".xp", d.prof(pr)[1]);
                 y.set(p + ".earned." + pr.key(), d.earnedToday.getOrDefault(pr, 0.0));
+                y.set(p + ".rebirth." + pr.key(), d.rebirth(pr));
             }
             List<String> q = new ArrayList<>();
             for (PlayerData.QuestProgress qp : d.quests) q.add(qp.id + ":" + qp.progress + ":" + qp.done);

@@ -35,6 +35,8 @@ public class PlayerData {
     /** [seviye, xp] */
     public final Map<Profession, int[]> prof = new EnumMap<>(Profession.class);
     public final Map<Profession, Double> earnedToday = new EnumMap<>(Profession.class);
+    /** Meslek basina rebirth (yeniden dogus) sayisi. */
+    public final Map<Profession, Integer> rebirth = new EnumMap<>(Profession.class);
     /** Secili meslek (null = yok). */
     public Profession active;
     public long questDay = -1;
@@ -42,6 +44,10 @@ public class PlayerData {
 
     public PlayerData(UUID uuid) {
         this.uuid = uuid;
+    }
+
+    public int rebirth(Profession p) {
+        return rebirth.getOrDefault(p, 0);
     }
 
     public int[] prof(Profession p) {
