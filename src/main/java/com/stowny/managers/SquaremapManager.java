@@ -66,7 +66,18 @@ public class SquaremapManager {
 
     public void refreshAll() {
         if (!enabled) return;
-        for (Town t : plugin.data().allTowns().values()) refreshTown(t);
+        for (Town t : new ArrayList<>(plugin.data().allTowns().values())) {
+            try { refreshTown(t); }
+            catch (Throwable ex) { plugin.getLogger().warning("Squaremap: " + t.name + " cizilemedi: " + ex); }
+        }
+    }
+
+    /** Squaremap Key sadece [a-z0-9._-] kabul eder; Turkce harfli (ü, ş, ı...) kasaba adlari icin guvenli kimlik. */
+    private static String markerId(String townName) {
+        String n = java.text.Normalizer.normalize(townName.toLowerCase(java.util.Locale.ROOT), java.text.Normalizer.Form.NFD);
+        StringBuilder sb = new StringBuilder("stowny_");
+        for (char c : n.toCharArray()) sb.append((c >= 'a' && c <= 'z') || (c >= '0' && c <= '9') ? c : '_');
+        return sb.append('_').append(Integer.toHexString(townName.toLowerCase(java.util.Locale.ROOT).hashCode())).toString();
     }
 
     private SimpleLayerProvider layerFor(String worldName) {
@@ -113,6 +124,11 @@ public class SquaremapManager {
 
     public void refreshTown(Town town) {
         if (!enabled) return;
+        try { refreshTown0(town); }
+        catch (Throwable ex) { plugin.getLogger().warning("Squaremap: " + town.name + " guncellenemedi: " + ex); }
+    }
+
+    private void refreshTown0(Town town) {
         removeTown(town.name);
         if (town.claims.isEmpty()) return;
 
@@ -141,7 +157,7 @@ public class SquaremapManager {
                         .fillOpacity(fillOpacity)
                         .hoverTooltip(tooltip)
                         .clickTooltip(tooltip));
-                String id = "stowny_" + town.name.toLowerCase() + "_" + (i++);
+                String id = markerId(town.name) + "_" + (i++);
                 layer.addMarker(Key.of(id), m);
                 created.add(new String[]{e.getKey(), id});
             }
@@ -154,7 +170,7 @@ public class SquaremapManager {
                 c.markerOptions(MarkerOptions.builder()
                         .strokeColor(Color.WHITE).strokeWeight(2).fillColor(base.brighter()).fillOpacity(0.9)
                         .hoverTooltip("<b>" + html(town.name) + "</b> spawn").clickTooltip(tooltip));
-                String id = "stowny_" + town.name.toLowerCase() + "_spawn";
+                String id = markerId(town.name) + "_spawn";
                 layer.addMarker(Key.of(id), c);
                 created.add(new String[]{town.spawn.getWorld().getName(), id});
             }
